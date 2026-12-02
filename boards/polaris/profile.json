@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "purpose": "reference-only; historical launchers do not yet consume this profile",
+  "device": {"vendor": "Xiaomi", "model": "Mi MIX 2S", "codename": "polaris", "architecture": "aarch64", "soc": "qcom,sdm845", "gpu": "Adreno 630"},
+  "boot": {"strategy": "Xiaomi ABL -> Android boot image -> Linux with appended Polaris DTB -> initramfs", "default_operation": "fastboot boot", "persistent_operations_require_confirmation": true},
+  "root": {"reference_userspace": "Arch Linux ARM64", "reference_transport": "NFSv4.1", "read_only": true, "temporary_payload_root": "/run"},
+  "display": {"reference_connector": "DSI-1", "native_width": 1080, "native_height": 2160, "reference_refresh_hz": 60, "discover_runtime_nodes": true},
+  "firmware": {"adsp": "qcom/sdm845/Xiaomi/polaris/adsp.mbn", "a630_zap": "qcom/sdm845/Xiaomi/polaris/a630_zap.mbn", "provenance_and_hash_authority": "docs/PROJECT_EVIDENCE_INDEX.md", "redistribution_permission": "must be reviewed per firmware; not granted by this profile"},
+  "references": {"baseline": "docs/CURRENT_BASELINE.md", "porting": "docs/PORTING_ARCHITECTURE.md", "evidence": "docs/PROJECT_EVIDENCE_INDEX.md"},
+  "not_portable_without_review": ["DTS", "reserved memory", "panel prepare sequencing", "touch orientation", "codec and amplifier routing", "firmware ABI", "ABL memory and image limits"]
+}

@@ -1,0 +1,1 @@
+/bin/n6-gpu-probe; echo GPU_TEST_RC=$?; /bin/busybox dmesg | /bin/busybox grep -Ei 'gmu|adreno|a630|zap|gpu.*fail|firmware.*fail|iommu.*fault|ring.*timeout' | /bin/busybox tail -n 65

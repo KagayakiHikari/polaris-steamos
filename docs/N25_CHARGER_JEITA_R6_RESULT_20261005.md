@@ -1,0 +1,11 @@
+# N25 JEITA R6 runtime closeout — 2026-10-05
+
+Status: FOUR-REGISTER READ-ONLY OBSERVATION SCOPED PASS; AUTOMATIC CHARGING ENABLE BLOCKED.
+
+Fresh RAM boot1773de69-09b6-4748-a97e-5d85a58f8cd9 used unchanged reviewed boot image. R6 charger module loaded once, all payload/module digests and BusyBox syntax passed. allow_hw_to_sw_inhibit=N, no charger setter called; no fault injection or thermal/load stress. USB input remains selected/valid, PC SDP limit500mA. At final snapshot: capacity92%, temperature36.3C, battery4.295155V/current+204589uA, charger Charging, USB4.882812V/current483471uA. These are driver samples, not externally calibrated measurements.
+
+New raw bytes: JEITA_FVCOMP_CFG=0x28, JEITA_CCCOMP_CFG=0x02, STATUS3=0x79, STATUS4=0x28. JEITA_EN_CFG=0x1f. Pinned Lineage qpnp-smb2.c parameter definitions give reductions of40*7500=300000uV and2*25000=50000uA. Its smb2_init_jeita programs300000uV and2225000uA instead; the current reduction differs. This is a source/configuration discrepancy to investigate, not proof of unsafe analog operation or authority to copy the OEM setting. OEM software voting, pack profile, runtime overrides and current normal thermal state must be considered before deciding an effective protection contract. Post-JEITA raw limits currently match nominal raw limits; no thermal threshold was crossed deliberately. Enable bits/readouts do not prove physical cutoff or sensor-valid handling.
+
+Full archive SHA256155374e579ce1fa27852276b6ac40cfa1e30d2664cb5948d826b2473f16d356a matched phone and host; safe extraction and LIVE_VALIDATION.json PASS. Six UFS devices sda–sdf retain all diskstats fields. Raw source, payload, logs and archive live in artifacts/N25-CHARGER-JEITA-OBSERVE-R6-20261005. The phone remains in the RAM rescue session, normal hardware charging ownershipc3/command00 unchanged by this experiment; automatic policy remains disabled.
+
+Next gate: source audit of actual JEITA threshold/sensor-valid path, compensation ownership and safe restore/failure contract. No raw guessed FG read, source restore, AUTO request or >=99% live policy before gate closure. Fixed99% host policy33 tests remains independent host-only evidence. Items1–6 are not all complete.

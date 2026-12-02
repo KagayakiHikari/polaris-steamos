@@ -1,0 +1,1 @@
+echo GPU_BOOT; /bin/busybox dmesg | /bin/busybox grep -Ei 'firmware|a630|adreno|gmu|zap|gpu|N6B4_HOST|N6B4_VCO|DCS Init' | /bin/busybox head -n 85; echo TOOLS; /bin/busybox ls -l /bin/n6-gpu-probe /bin/n6-fb-pattern /dev/dri; echo FIRMWARE; /bin/busybox sha256sum /lib/firmware/qcom/a630_sqe.fw /lib/firmware/qcom/a630_gmu.bin /lib/firmware/qcom/sdm845/Xiaomi/polaris/a630_zap.mbn

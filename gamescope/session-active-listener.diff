@@ -1,0 +1,47 @@
+diff --git a/src/wlserver.cpp b/src/wlserver.cpp
+index 3d7d123c..98e43786 100644
+--- a/src/wlserver.cpp
++++ b/src/wlserver.cpp
+@@ -1697,6 +1697,24 @@ bool wlsession_active()
+ 	return wlserver.wlr.session->active;
+ }
+ 
++static void unlink_session_active_listener()
++{
++	if ( !wl_list_empty( &wlserver.session_active.link ) )
++	{
++		wl_list_remove( &wlserver.session_active.link );
++		wl_list_init( &wlserver.session_active.link );
++	}
++}
++
++static struct wl_listener session_destroy_listener = {};
++
++static void handle_session_destroy( struct wl_listener *listener, void *data )
++{
++	wl_list_remove( &listener->link );
++	wl_list_init( &listener->link );
++	unlink_session_active_listener();
++}
++
+ static void handle_session_active( struct wl_listener *listener, void *data )
+ {
+ 	// Releases delivered while another VT owns input never reach us.
+@@ -1813,6 +1831,8 @@ bool wlsession_init( void ) {
+ 
+ 	wlserver.session_active.notify = handle_session_active;
+ 	wl_signal_add( &wlserver.wlr.session->events.active, &wlserver.session_active );
++	session_destroy_listener.notify = handle_session_destroy;
++	wl_signal_add( &wlserver.wlr.session->events.destroy, &session_destroy_listener );
+ #endif
+ 
+ 	s_bInitted = true;
+@@ -2492,7 +2512,7 @@ void wlserver_run(void)
+ 
+ #if HAVE_SESSION
+ 	if ( wlserver.wlr.session )
+-		wl_list_remove( &wlserver.session_active.link );
++		unlink_session_active_listener();
+ #endif
+ 
+ 	wl_display_destroy_clients(wlserver.display);

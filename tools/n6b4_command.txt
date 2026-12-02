@@ -1,0 +1,1 @@
+/bin/busybox dmesg | /bin/busybox grep -E 'N6B[124]_|DSI PLL|DCS Init|a630_sqe|Initialized msm|Power on failed|failed to enable link' | /bin/busybox head -n 220; echo DRM_NODES; /bin/busybox ls -l /dev/dri; echo CONNECTOR; /bin/busybox cat /sys/class/drm/card0-DSI-1/status /sys/class/drm/card0-DSI-1/modes

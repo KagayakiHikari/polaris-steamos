@@ -1,0 +1,30 @@
+{
+  "schema_version": 2,
+  "board": "polaris",
+  "status": "awaiting_sustained_validation",
+  "enabled": false,
+  "controls_visible": false,
+  "selected_mode": "kernel",
+  "cluster_identity": {
+    "little": {"related_cpus": [0, 1, 2, 3]},
+    "big": {"related_cpus": [4, 5, 6, 7]}
+  },
+  "requested": {
+    "little_max_khz": null,
+    "big_max_khz": null,
+    "cpu_target_mc": null,
+    "battery_target_mc": 39000
+  },
+  "experiment_guard": {
+    "thermal_policy": "kernel",
+    "soc_stop_mc": null,
+    "soc_stop_reason": "No extra SoC stopline unless explicitly requested; retain kernel trips and monitoring",
+    "battery_stop_mc": 40000,
+    "start_soc_max_mc": 45000,
+    "start_battery_max_mc": 39000,
+    "minimum_soc_percent": 25,
+    "minimum_mem_available_kib": 524288
+  },
+  "validated_modes": [],
+  "evidence": null
+}

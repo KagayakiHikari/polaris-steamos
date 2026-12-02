@@ -1,0 +1,5 @@
+# N27 Touhou Fantasia content readiness — 2026-10-06
+
+The user-provided game directory `C:\SteamLibrary\steamapps\common\Touhou Fantasia` is present and has been inventoried read-only. It contains 258 files / 24 directories totaling 398,206,167 bytes (379.8 MiB). The primary `TouhouFantasia.exe` is x86 PE32, 637,952 bytes, SHA-256 `c203745bcf95cc737d5298ca11bd1407b4fb8af0c11a4a9394e0abea4694d5ad`; its UnityPlayer is also x86 and versioned 2018.2.18.4542601. The install bundles Unity/Mono runtime, managed assemblies, Steam API, and about 372 MB of Unity game data. Static import/runtime risks and selected component hashes are documented in the detailed review（本地归档）.
+
+This is usable as a local content source for a later Proton candidate; no copy was made or transferred. Proton path/version is still missing, the Steam appmanifest was not inspected, and the x86 game’s optional x64 Substance plugins need runtime-load verification. No game execution, download, account/credential access, or device action occurred.

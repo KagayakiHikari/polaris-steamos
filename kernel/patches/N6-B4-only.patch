@@ -1,0 +1,119 @@
+--- a/drivers/clk/clk.c
++++ b/drivers/clk/clk.c
+@@ -2097,6 +2097,14 @@
+ {
+ 	unsigned long flags;
+ 	struct clk_core *old_parent = core->parent;
++	bool n6_trace = strstr(core->name, "dsi") || strstr(core->name, "disp_cc") ||
++		(parent && strstr(parent->name, "dsi"));
++	int n6_rc;
++
++	if (n6_trace)
++		pr_info("N6B4_PARENT core=%s parent=%s old=%s flags=%lx prep=%u enable=%u rate=%lu\n",
++			core->name, parent ? parent->name : "none", old_parent ? old_parent->name : "none",
++			core->flags, core->prepare_count, core->enable_count, core->rate);
+ 
+ 	/*
+ 	 * 1. enable parents for CLK_OPS_PARENT_ENABLE clock
+@@ -2120,13 +2128,19 @@
+ 
+ 	/* enable old_parent & parent if CLK_OPS_PARENT_ENABLE is set */
+ 	if (core->flags & CLK_OPS_PARENT_ENABLE) {
+-		clk_core_prepare_enable(old_parent);
+-		clk_core_prepare_enable(parent);
++		n6_rc = clk_core_prepare_enable(old_parent);
++		if (n6_trace)
++			pr_info("N6B4_PARENT_PREP core=%s target=old_parent rc=%d\n", core->name, n6_rc);
++		n6_rc = clk_core_prepare_enable(parent);
++		if (n6_trace)
++			pr_info("N6B4_PARENT_PREP core=%s target=parent rc=%d\n", core->name, n6_rc);
+ 	}
+ 
+ 	/* migrate prepare count if > 0 */
+ 	if (core->prepare_count) {
+-		clk_core_prepare_enable(parent);
++		n6_rc = clk_core_prepare_enable(parent);
++		if (n6_trace)
++			pr_info("N6B4_PARENT_PREP core=%s target=parent rc=%d\n", core->name, n6_rc);
+ 		clk_core_enable_lock(core);
+ 	}
+ 
+@@ -3846,6 +3860,8 @@
+ 		 */
+ 		if (parent) {
+ 			/* update the clk tree topology */
++			if (strstr(orphan->name, "dsi") || strstr(orphan->name, "disp_cc"))
++				pr_info("N6B4_ORPHAN name=%s parent=%s prep=%u enable=%u\n", orphan->name, parent->name, orphan->prepare_count, orphan->enable_count);
+ 			__clk_set_parent_before(orphan, parent);
+ 			__clk_set_parent_after(orphan, parent, NULL);
+ 			__clk_recalc_accuracies(orphan);
+--- a/drivers/gpu/drm/msm/dsi/phy/dsi_phy_10nm.c
++++ b/drivers/gpu/drm/msm/dsi/phy/dsi_phy_10nm.c
+@@ -338,6 +338,8 @@
+ 	struct device *dev = &pll_10nm->phy->pdev->dev;
+ 	int rc;
+ 
++	dev_info(dev, "N6B4_VCO_PREP rate=%lu pll_on=%d\n", pll_10nm->vco_current_rate, pll_10nm->phy->pll_on);
++
+ 	dsi_pll_enable_pll_bias(pll_10nm);
+ 	if (pll_10nm->slave)
+ 		dsi_pll_enable_pll_bias(pll_10nm->slave);
+@@ -375,6 +377,7 @@
+ 		writel(0x01, pll_10nm->slave->phy->base + REG_DSI_10nm_PHY_CMN_RBUF_CTRL);
+ 
+ error:
++	dev_info(dev, "N6B4_VCO_RESULT rc=%d pll_on=%d\n", rc, pll_10nm->phy->pll_on);
+ 	return rc;
+ }
+ 
+--- a/drivers/gpu/drm/msm/dsi/dsi_host.c
++++ b/drivers/gpu/drm/msm/dsi/dsi_host.c
+@@ -1774,8 +1774,10 @@
+ 	struct msm_dsi_host *msm_host = to_msm_dsi_host(host);
+ 	int ret;
+ 
+-	if (!msg || !msm_host->power_on)
++	if (!msg || !msm_host->power_on) {
++		dev_info(&msm_host->pdev->dev, "N6B4_XFER_REJECT id=%d msg=%d power_on=%d rc=-22\n", msm_host->id, !!msg, msm_host->power_on);
+ 		return -EINVAL;
++	}
+ 
+ 	mutex_lock(&msm_host->cmd_mutex);
+ 	ret = msm_dsi_manager_cmd_xfer(msm_host->id, msg);
+@@ -2489,6 +2491,8 @@
+ 	const struct msm_dsi_cfg_handler *cfg_hnd = msm_host->cfg_hnd;
+ 	int ret = 0;
+ 
++	dev_info(&msm_host->pdev->dev, "N6B4_HOST_POWER_ENTER id=%d on=%d\n", msm_host->id, msm_host->power_on);
++
+ 	mutex_lock(&msm_host->dev_mutex);
+ 	if (msm_host->power_on) {
+ 		DBG("dsi host already on");
+@@ -2531,6 +2535,7 @@
+ 	dsi_ctrl_enable(msm_host, phy_shared_timings, phy);
+ 
+ 	msm_host->power_on = true;
++	dev_info(&msm_host->pdev->dev, "N6B4_HOST_POWER_READY id=%d\n", msm_host->id);
+ 	mutex_unlock(&msm_host->dev_mutex);
+ 
+ 	return 0;
+@@ -2543,6 +2548,7 @@
+ 			       msm_host->supplies);
+ unlock_ret:
+ 	mutex_unlock(&msm_host->dev_mutex);
++	dev_info(&msm_host->pdev->dev, "N6B4_HOST_POWER_EXIT id=%d rc=%d\n", msm_host->id, ret);
+ 	return ret;
+ }
+ 
+--- a/drivers/gpu/drm/msm/dsi/dsi_manager.c
++++ b/drivers/gpu/drm/msm/dsi/dsi_manager.c
+@@ -220,7 +220,9 @@
+ 
+ 	DBG("id=%d", id);
+ 
++	pr_info("N6B4_BRIDGE_POWER id=%d\n", id);
+ 	ret = dsi_mgr_phy_enable(id, phy_shared_timings);
++	pr_info("N6B4_BRIDGE_PHY_RESULT id=%d rc=%d\n", id, ret);
+ 	if (ret)
+ 		goto phy_en_fail;
+ 

@@ -1,0 +1,1 @@
+/bin/busybox dmesg | /bin/busybox sed -n '/DSI PLL(0) lock failed/,/Initialized msm/p' | /bin/busybox head -n 180; echo LATE_DSI_ERRORS; /bin/busybox dmesg | /bin/busybox grep -Ei 'power on|power_on|link clk|phy enable|DCS Init|dsi.*fail|dsi.*error' | /bin/busybox head -n 45

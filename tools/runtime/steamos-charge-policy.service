@@ -1,0 +1,20 @@
+[Unit]
+Description=Experimental bounded power_supply charge policy
+After=systemd-udev-settle.service
+ConditionPathExists=/etc/steamos/charge.profile.json
+
+[Service]
+Type=simple
+User=root
+RuntimeDirectory=steamos-charge-policy
+RuntimeDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/python3 /usr/lib/steamos/charge_policy.py --config /etc/steamos/charge.profile.json --mode normal --lock-file /run/steamos-charge-policy/policy.lock
+Restart=no
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=full
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

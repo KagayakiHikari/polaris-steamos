@@ -1,0 +1,142 @@
+#!/bin/sh
+set -u
+
+BB=/mix2s/busybox
+PATH=/mix2s:/sbin:/bin:/usr/sbin:/usr/bin
+HOME=/root
+TERM=linux
+export PATH HOME TERM BB
+
+echo '[MIX2S-M1.6] project /init reached'
+"$BB" mount -t proc proc /proc || echo '[MIX2S-M1.6] proc mount failed'
+"$BB" mount -t sysfs sysfs /sys || echo '[MIX2S-M1.6] sysfs mount failed'
+"$BB" mount -t devtmpfs devtmpfs /dev || echo '[MIX2S-M1.6] devtmpfs mount failed'
+"$BB" mkdir -p /dev/pts /run /sys/kernel/config
+"$BB" mount -t devpts devpts /dev/pts || echo '[MIX2S-M1.6] devpts mount failed'
+"$BB" mount -t tmpfs tmpfs /run || echo '[MIX2S-M1.6] /run tmpfs mount failed'
+
+echo '[MIX2S-M1.6] Arch Linux ARM RAM rootfs reached'
+echo '[MIX2S-M1.6] frozen Arch core-file check'
+missing=0
+for f in /usr/bin/bash /usr/bin/pacman /usr/lib/systemd/systemd /etc/os-release; do
+    if [ -e "$f" ]; then
+        echo "[MIX2S-M1.6] present: $f"
+    else
+        echo "[MIX2S-M1.6] ERROR missing: $f"
+        missing=1
+    fi
+done
+if [ -e /init ]; then
+    echo '[MIX2S-M1.6] present: /init'
+else
+    echo '[MIX2S-M1.6] ERROR missing: /init'
+    missing=1
+fi
+if [ -e /etc/initrd-release ]; then
+    echo '[MIX2S-M1.6] present: /etc/initrd-release'
+else
+    echo '[MIX2S-M1.6] /etc/initrd-release absent'
+fi
+
+"$BB" uname -a
+"$BB" cat /proc/cmdline
+
+setup_usb() (
+    echo '[MIX2S-M1.6] checking USB UDC'
+    "$BB" ls -la /sys/class/udc
+    count=0
+    while :; do
+        set -- /sys/class/udc/*
+        [ -e "$1" ] && break
+        [ "$count" -ge 10 ] && { echo '[MIX2S-M1.6] no UDC available'; return 1; }
+        "$BB" sleep 1
+        count=$((count + 1))
+    done
+    if [ "$#" -eq 1 ]; then
+        udc=${1##*/}
+    else
+        udc=
+        matches=0
+        for candidate do
+            node=$("$BB" readlink -f "$candidate/device/of_node") || continue
+            case "$node" in
+                */usb@a600000)
+                    udc=${candidate##*/}
+                    matches=$((matches + 1))
+                    ;;
+            esac
+        done
+        [ "$matches" -eq 1 ] || { echo '[MIX2S-M1.6] ambiguous UDC identity'; return 1; }
+    fi
+    echo "[MIX2S-M1.6] selected UDC: $udc"
+    release=7.1.0-rc1-sdm845-g85f1df2a4ec7
+    [ "$(uname -r)" = "$release" ] || { echo '[MIX2S-M1.6] kernel release mismatch'; return 1; }
+    module_dir=/mix2s/modules
+    for module in "$module_dir/libcomposite.ko" "$module_dir/u_serial.ko" "$module_dir/usb_f_acm.ko"; do
+        echo "[MIX2S-M1.6] insmod $module"
+        "$BB" insmod "$module" || { echo "[MIX2S-M1.6] insmod failed: $module"; return 1; }
+    done
+    "$BB" mount -t configfs configfs /sys/kernel/config || return 1
+    gadget=/sys/kernel/config/usb_gadget/mix2s_m1_6
+    "$BB" mkdir "$gadget" || return 1
+    cd "$gadget" || return 1
+    echo 0x18d1 > idVendor || return 1
+    echo 0xd001 > idProduct || return 1
+    echo 0x0200 > bcdUSB || return 1
+    echo 0x0100 > bcdDevice || return 1
+    echo 0x02 > bDeviceClass || return 1
+    "$BB" mkdir strings/0x409 || return 1
+    echo MIX2S-M1 > strings/0x409/manufacturer || return 1
+    echo 'MIX2S Arch RAM Rescue' > strings/0x409/product || return 1
+    echo polaris-m1.6 > strings/0x409/serialnumber || return 1
+    "$BB" mkdir configs/c.1 || return 1
+    echo 100 > configs/c.1/MaxPower || return 1
+    "$BB" mkdir functions/acm.usb0 || return 1
+    "$BB" ln -s "$gadget/functions/acm.usb0" configs/c.1/acm.usb0 || return 1
+    echo "$udc" > UDC || { echo '[MIX2S-M1.6] UDC bind failed'; return 1; }
+    count=0
+    while [ ! -c /dev/ttyGS0 ]; do
+        [ "$count" -ge 10 ] && { echo '[MIX2S-M1.6] ttyGS0 timeout'; return 1; }
+        "$BB" sleep 1
+        count=$((count + 1))
+    done
+    echo '[MIX2S-M1.6] ttyGS0 ready'
+)
+
+run_usb_session() {
+    "$BB" setsid "$BB" sh -c '
+        exec 0</dev/ttyGS0 1>/dev/ttyGS0 2>&1
+        /mix2s/busybox stty sane -echo || echo "[MIX2S-M1.6] stty failed"
+        echo "================================"
+        echo "MIX2S ARCH ARM64 RAM USERSPACE"
+        echo "================================"
+        /mix2s/busybox uname -a
+        /mix2s/busybox cat /proc/cmdline
+        if [ -x /usr/bin/bash ]; then
+            /usr/bin/bash --noprofile --norc
+        else
+            echo "[MIX2S-M1.6] Arch bash failed; BusyBox fallback"
+            /mix2s/busybox sh
+        fi
+    '
+}
+
+usb_worker() {
+    if setup_usb > /run/usb-debug.log 2>&1; then
+        "$BB" cat /run/usb-debug.log
+        while :; do
+            run_usb_session
+            "$BB" sleep 1
+        done
+    else
+        "$BB" cat /run/usb-debug.log
+        echo '[MIX2S-M1.6] USB setup failed; console fallback stays alive'
+    fi
+}
+
+usb_worker &
+while :; do
+    echo '[MIX2S-M1.6] console rescue; exit returns here'
+    "$BB" setsid "$BB" cttyhack "$BB" sh -i </dev/console >/dev/console 2>&1
+    "$BB" sleep 1
+done

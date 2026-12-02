@@ -1,0 +1,11 @@
+[Unit]
+Description=Apply configurable passive thermal policy
+After=systemd-udev-settle.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/steamos/thermalctl apply
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

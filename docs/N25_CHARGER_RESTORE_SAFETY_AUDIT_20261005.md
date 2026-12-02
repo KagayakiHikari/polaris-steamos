@@ -1,0 +1,73 @@
+# N25 charger restoration and safe-charge audit
+
+Date: 2026-10-05. Host-only source and artifact review. No device access or register writes performed for this audit. This is not a hardware safety or charging PASS.
+
+## Finding
+
+The present evidence supports only the already-reviewed, one-shot inhibit transition. It does not support restoring the OEM hardware-control selection yet, and it does not support enabling normal or windowed charging. The phone evidence in `artifacts/N25-CHARGER-INHIBIT-R3-20261005/phone-evidence-complete/n25-charger-inhibit-r3/run.log` records the exact transition `CHGR_CFG2=0xc3 -> 0x03`, while `CHARGING_ENABLE_CMD=0x00`, FV=`0x79`, FCC=`0x28`, PRE=`0x06` remain unchanged. Its own terminal marker says `ACTIVE_CHARGING_STOP_AND_BYPASS_NOT_PROVEN`; source mode and command-bit readback do not prove current flow or protection behavior.
+
+The user-provided current snapshot is software control (`CFG2=03`, command `00`, FV `79`, FCC `28`, PRE `06`). The historical `c3/00/79/28/06` is directly evidenced as the pre-inhibit value in the R3 run log, but that is only a five-byte snapshot. It does not capture the rest of the charger configuration, the physical charge-enable signal state, or the battery-profile/thermal policy that produced the original state.
+
+## What R3 does and does not establish
+
+`ROOT_REVIEW.md`, `ROOT_ARTIFACT_REVIEW.md`, and `SIDE_EFFECT_REVIEW.md` establish that R3 is a narrowly scoped inhibit candidate: it requires an explicit opt-in for hardware-to-software source conversion; it will not set the enable command bit; it rejects `AUTO`; it snapshots five registers; and it fails without automatic rollback after uncertain writes/readback. The device evidence later records the scoped source conversion pass and USB online. These are good limits for the tested action, but they leave the charger in software-controlled inhibit and deliberately provide no restoration behavior.
+
+The safety-design document correctly separates observation, inhibit, scoped bypass, and safe charging. In particular, `charge_behaviour=auto` is not a restoration primitive: in R3 it is rejected, and an enable command does not restore the OEM source selection, temperature policy, watchdog behavior, or battery profile.
+
+## Protection state that must be understood before charging is permitted
+
+The frozen local N6-B4 `src/sdm845-mainline-linux-N6-B4/drivers/power/supply/qcom_smbx.c` and the upstream PMI8998 SMB2 driver identify these register/status groups. The first version of this audit incorrectly described `POWER_PATH_STATUS` as base + `0x0b`; the exact frozen source defines it as `SMB_REG_OFFSET(smb) + 0x0b`, with `SMB_REG_OFFSET(SMB2) = 0x600`, so its SMB2 address is base + `0x60b`. Other charger-local definitions have their own offsets and must not be conflated with that SMB2 register window. Meanings must be confirmed against exact PMI8998 documentation and Polaris wiring before they become a board contract.
+
+| Function | Register(s) / fields to record read-only | Why required |
+|---|---|---|
+| Enable owner and command | `CHGR_CFG2` + `0x51` bits 7:6; `CHARGING_ENABLE_CMD` + `0x42` bit 0 | Establish hardware/software ownership, active polarity, and the effective enable request. `CHGR_CFG2` also contains independent charger behavior bits; preserve and decode them rather than treating the byte as just source selection. |
+| Voltage/current limits and termination | `CHGR_CFG2` + `0x51` bits 5:0; `PRE_CHARGE_CURRENT_CFG` + `0x60`; `FAST_CHARGE_CURRENT_CFG` + `0x61`; `FLOAT_VOLTAGE_CFG` + `0x70`; termination/timeout configuration and status | The R3 five-byte snapshot includes the three limit bytes but not all `CHGR_CFG2` policy bits, hardware timeouts, termination state, or the native programmed/actual limit relationship. Encodings and safe values must come from the PMI8998 guide and the exact Polaris pack profile, not raw-byte assumptions. |
+| JEITA and battery-temperature enforcement | `JEITA_EN_CFG` + `0x90` bits 4:0 in the newer upstream driver; battery-interface temperature threshold/measurement configuration; `BATTERY_CHARGER_STATUS_2` + `0x07` hot/cold soft-limit bits 3:2 and too-hot/too-cold bits 1:0; `BATTERY_CHARGER_STATUS_7` + `0x0d` ADC-region bits on SMB5 only; `BATTERY_CHARGER_STATUS_4` + `0x0a` post-JEITA charge-current field | Prove which hard cutoff and hot/cold current/voltage compensation functions are enabled, thresholds and hysteresis, source sensor is the actual battery thermistor, valid readings update, and status is interpreted for PMI8998 (not SMB5). The mainline source’s health getter is observational; it does not implement Polaris OEM software JEITA. A temperature value from FG telemetry alone does not prove these protections. |
+| Battery over-voltage and charge state | `BATTERY_CHARGER_STATUS_1` + `0x06`; `BATTERY_CHARGER_STATUS_2` + `0x07` bit 5; PMIC battery-voltage/current ADC and FG reports with units, sign, error/staleness behavior | Confirm over-voltage stop behavior, charger state machine, calibrated VBAT/IBAT, and that errors cannot become “healthy” zeros. Upstream SMB2 status marks charge states and reports battery OVP; that source code is not by itself proof of electrical behavior on Polaris. |
+| Charger safety watchdog | `WD_CFG` + `0x651`; `SNARL_BARK_BITE_WD_CFG` + `0x653`; bark/bite timer/pet behavior and watchdog interrupt wiring/status | Establish whether timeouts are enabled and what failure they cause. The frozen mainline init sequence explicitly writes these watchdog controls to disabled. Therefore “strategy service died” cannot be assumed to cause a hardware stop. Do not enable or disable a watchdog without documented semantics and a verified pet/fail action. |
+| Input capability and USB path | SMB2 `POWER_PATH_STATUS` + base `+0x60b`; APSD status/result +`0x307/+0x308`; SMB2 `ICL_STATUS` + base `+0x607`; ICL config; independent USB ADC | Identify input validity and negotiated/capped input capability. `ONLINE=1` only describes an input path; `CURRENT_MAX` is a configured/limited value. In the frozen driver USB current/voltage getters return zero unless charge status is CHARGING, so they are unsuitable evidence of input power in inhibit mode. |
+| Control-pin wiring and hardware protection | Exact schematic/board source for PMI8998 CHG_EN/thermistor routing, polarity/pulls, battery pack NTC/ID, and any protection ICs | Software-visible source bits do not say what level is present at the hardware enable pin. Returning to hardware ownership can change charge state immediately, depending on the pin level and polarity. The relevant production schematic/BOM and hardware validation are not in the reviewed artifact. |
+
+`BATTERY_CHARGER_STATUS_2` and `STATUS_1` are runtime status, not substitutes for reading the enable/configuration registers. Similarly `CHARGE_BEHAVIOUR`, `STATUS`, FG temperature, or SoC each expose only part of the state. A complete baseline must include read errors, validity/staleness, the full byte or exact masks, units, sample timing, and the boot/build identity.
+
+## Source hazards relevant to any restoration
+
+The frozen mainline `smb2_init_seq` writes `CHARGING_ENABLE_CMD` bit 0 on; programs `CHGR_CFG2` defaults; disables the charger watchdog at `0x653` and selected `0x651` bits; and changes input handling. Probe also computes/writes float voltage from generic battery-info and fast-charge current, and initializes pre-charge current. The design doc’s warning that probe rewrites FV/FCC/enables charging and disables watchdog is confirmed by this local source. Thus simply loading the ordinary mainline driver is not an acceptable restoration strategy.
+
+The mainline source has status decoders for hot/cold soft-limit and hard-limit indications, but that does not demonstrate an active temperature control loop or the Polaris vendor SW-JEITA/FCC/FV profile. A status decoder may only report the state produced by prior configuration. The R3 inhibit path’s exact five-register snapshots omit JEITA config, watchdog, timeout/termination, battery interface configuration, and control-pin state; those omissions are acceptable for its scoped inhibit test but not for safe-charge acceptance.
+
+The newer upstream PMI8998 source identifies `JEITA_EN_CFG=0x90`, the hard-limit and hot/cold soft-limit enable bits, temperature status bits, and post-JEITA current status. This is useful register-discovery evidence, not a Polaris vendor configuration or a standalone authoritative hardware specification. The prior Android downstream source audit establishes that OEM SW-JEITA/FCC/FV segmentation is not implemented by the local mainline driver. Recover and review the exact Xiaomi/Qualcomm downstream source, battery profile/device tree, and PMI8998 hardware documentation before choosing thresholds or restore values.
+
+## Safe restoration decision
+
+Do not write `AUTO`, set command bit 0, or flip `CHGR_CFG2` back to `0xc3` on current evidence. The source-control switch alone does not establish an inhibit when hardware owns the control; bit 0 may not govern the active path, and the pin’s live level/polarity has not been proven. Conversely, re-enabling software command without independent thermal/voltage/current protections is not a safe normal-charge path.
+
+For a future source-owner restoration experiment, require all of the following before any single masked write:
+
+1. Recover the exact OEM baseline and the complete relevant register snapshot, including JEITA, charger watchdog/timeout, voltage/current termination, battery-interface/thermistor setup, plus source/polarity bits. Authenticate that baseline against a known normal boot and the matching PMI8998 silicon/board revision.
+2. Document and verify the physical charge-enable pin wiring, polarity, pull state, and level under the controlled test condition. Demonstrate that changing the source bits while the enable request is clear cannot unexpectedly enable charging. If this cannot be established, do not restore hardware ownership on a live battery.
+3. Preserve the reviewed inhibit state (`CFG2=03`, `CMD=00`) until the preceding evidence exists. Capture all relevant registers immediately before the change, issue one masked update only to bits 7:6, and immediately read back all captured registers and live charger/thermal status. Abort on any mismatch or read failure; report the state as uncertain and do not perform a compensating `AUTO` or guessed rollback.
+4. Restore the OEM full policy in its documented ordering, not by setting one “enable” bit. Keep charge disabled until verified thermal/voltage/current limits and the independent fail path are in place. A reboot is not a restoration method because bootloader/firmware behavior and register retention are not established.
+
+This is a design gate, not a proposed command sequence. No source-mode restore can currently be labeled safe or approved from the artifact evidence.
+
+## Normal, window, and hold behavior contract
+
+- **Normal:** permit charging only after the exact Polaris battery identity/profile, charger voltage/current/termination limits, JEITA hard cutoffs and soft compensation, hardware OVP/thermal behavior, sensor validity handling, and watchdog/failure behavior are documented and bench/device validated. The low-level charger interface should expose bounded policy controls and report effective state; userspace must not write raw PMIC bytes.
+- **Window:** use a kernel-owned charging policy with verified hardware protections as the independent backstop. Define start/stop SoC (with hysteresis), minimum/maximum temperature, battery voltage and current limits, debounce, and recovery rules. Missing/invalid/stale sensor data or driver communication errors must deny charging. Do not equate status polling every few seconds with protection. Service restart must not transiently issue `AUTO` or override a thermal inhibit.
+- **Hold:** request charger inhibit while leaving the input path alone, then verify charger state and calibrated battery current over the specified conditions. Existing evidence only shows `ONLINE=1` and `Not charging`, not zero battery current or load bypass. If policy disappears, the hardware/driver fail state must be explicitly specified; no automatic return to `AUTO`.
+- **Recovery/boot:** every policy transition needs a single owner and recorded previous state. On module removal, system suspend/resume, crash, or reboot, use a previously verified safe default. If no safe default is established, keep charging disabled; never infer that `AUTO` means “restore OEM.”
+
+## Evidence and sources
+
+Local primary evidence: [charging safety design](N25_CHARGING_SAFETY_DESIGN_20261005.md), [prior source audit](POLARIS_BYPASS_CHARGING_SOURCE_AUDIT_20261005.md), and R3 artifact review files under `artifacts/N25-CHARGER-INHIBIT-R3-20261005/` (`ROOT_REVIEW.md`, `ROOT_ARTIFACT_REVIEW.md`, `SIDE_EFFECT_REVIEW.md`, `qcom_smbx.c`, and `phone-evidence-complete/n25-charger-inhibit-r3/run.log`). The earlier general source checkout `src/sdm845-mainline-linux` has the matching charger register definitions, but the build-relevant source is the separate WSL-frozen `src/sdm845-mainline-linux-N6-B4` path named by the R3 build recipe; conclusions about deployed build inputs use that frozen copy.
+
+Online primary source checks (retrieved 2026-10-05):
+
+- [Google Android kernel PMI8998 SMB2 driver](https://android.googlesource.com/kernel/common/+/android-mainline-tracking/drivers/power/supply/qcom_pmi8998_charger.c): status register definitions/decoding, charger OVP handling, USB telemetry behavior, and input path.
+- [Pinned upstream kernel PMI8998 charger source](https://gbmc.googlesource.com/linux/+/bfbb96324a4a8dfd44c88f64e4e0ef8ea4ab128b/drivers/power/supply/qcom_pmi8998_charger.c): explicit `JEITA_EN_CFG` register/bit definitions, watchdog fields, `CHGR_CFG2` fields and init behavior. These definitions help enumerate review targets; they are not proof that the Polaris OEM configuration matches this driver.
+- [Qualcomm Android kernel SMB charger device-tree binding](https://android.googlesource.com/kernel/msm/+/android-7.1.0_r0.2/Documentation/devicetree/bindings/power/qpnp-smbcharger.txt): vendor profile concepts for float voltage, fast-charge current, JEITA compensation, and charge/pre-charge timeout. It documents another downstream configuration interface and must not be used to invent Polaris values.
+
+## Verdict
+
+Source audit: useful control and status register map identified; mainline init hazards confirmed; exact OEM restoration contract and safe-charge/fail-closed contract remain unproven. No hardware PASS, safe charging PASS, or device restoration authorization is established by this document.
