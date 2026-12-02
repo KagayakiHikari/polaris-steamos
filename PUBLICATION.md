@@ -1,7 +1,9 @@
-# 发布副本说明
+# Publication notes
 
-此目录收录 Mi MIX 2S / Polaris 移植项目的文档、配置、工具和选定源码差异。原始实验工件留在本地归档。文档中的示例设备地址、启动标识和本机路径已代换。运行历史脚本前，需要按实际环境核对路径和配置。设备写入操作仍遵守 AGENTS.md。
+English · [简体中文](PUBLICATION.zh-CN.md) · [Back to the README](README.md)
 
-Linux 内核基线为 [sdm845-mainline/linux](https://gitlab.com/sdm845-mainline/linux) 的提交 `85f1df2a4ec71d7a91dd95a7a49f889d1595ffa8`。已收录 N6-B3、B4、B5 相关差异和历史 B4 构建配置。本文不声明当前副本可以重现冻结镜像的字节哈希。
+This repository contains documentation, configuration, tools, and selected source changes for the Xiaomi Mi MIX 2S (Polaris) port. Original test artifacts are kept in a local archive. Device addresses, boot identifiers, and local paths shown in the public records have been replaced with examples. Check paths and configuration before running historical scripts. Follow [AGENTS.md](AGENTS.md) for device writes.
 
-Gamescope 差异基于 [ValveSoftware/gamescope](https://github.com/ValveSoftware/gamescope) 的提交 `6867f509874f9bc52e12d6f4c4596cdf0d5be6b4`。项目自写内容采用 [MIT 许可证](LICENSE)。Linux 内核和 Gamescope 差异分别沿用各自的上游许可，见 [Linux 许可说明](kernel/COPYING) 和 [Gamescope 许可证](gamescope/LICENSE)。
+The Linux kernel baseline is [sdm845-mainline/linux](https://gitlab.com/sdm845-mainline/linux) at commit `85f1df2a4ec71d7a91dd95a7a49f889d1595ffa8`. This repository includes changes from N6-B3, N6-B4, and N6-B5 and a historical B4 build configuration. A byte-for-byte rebuild of the frozen boot image has yet to be verified from these files.
+
+The Gamescope change is based on [ValveSoftware/gamescope](https://github.com/ValveSoftware/gamescope) at commit `6867f509874f9bc52e12d6f4c4596cdf0d5be6b4`. Original project content uses the [MIT license](LICENSE). The [Linux kernel changes](kernel/COPYING) and [Gamescope changes](gamescope/LICENSE) retain their upstream licenses.

@@ -1,23 +1,25 @@
-# Native ARM64 Linux gaming platform
+# Polaris native ARM64 Linux gaming port
 
-以 Xiaomi Mi MIX 2S（polaris / Snapdragon 845）作为首个参考设备，构建原生 Linux 游戏环境。最终目标为 Gamescope、x86_64 转译、Steam 和 Proton。Steam 大屏、Steam Input 和 Proton 游戏仍待真机验收。
+English · [简体中文](README.zh-CN.md)
 
-## 从哪里开始
+This project brings up a native ARM64 Linux gaming environment on the Xiaomi Mi MIX 2S (Polaris, Snapdragon 845). The goal is to run Gamescope, x86-64 translation, Steam, and Proton. Steam Big Picture, Steam Input, and Proton games still need validation on the phone.
 
-- [当前验收基线](docs/CURRENT_BASELINE.md)：查询已验收能力和范围；历史报告中的“下一步”仅代表当时状态。
-- [证据索引](docs/PROJECT_EVIDENCE_INDEX.md)：定位实验、失败记录和冻结 artifact。
-- [移植架构与维护约定](docs/PORTING_ARCHITECTURE.md)：新增设备、依赖验收、构建与证据管理。
-- [Polaris 参考配置](boards/polaris/profile.json)：描述硬件及已知入口，当前仅为声明式参考，旧脚本尚未自动消费它。
-- [N37 Steam 启动诊断](docs/N37_STEAM_R15_R16_BISECT_RESULTS_20261106.md)：当前主线的 USB 失联排查。
+## Start here
 
-## 操作边界
+- [Current validation baseline](docs/CURRENT_BASELINE.md) records what has been tested and the scope of each result.
+- [Evidence index](docs/PROJECT_EVIDENCE_INDEX.md) points to experiments, failure records, and frozen artifacts.
+- [Porting architecture](docs/PORTING_ARCHITECTURE.md) covers device support, dependency validation, builds, and evidence.
+- [Polaris board profile](boards/polaris/profile.json) describes the hardware and known entry points. Older scripts do not read this reference profile automatically.
+- [N37 Steam startup diagnosis](docs/N37_STEAM_R15_R16_BISECT_RESULTS_20261106.md) documents the USB disconnect during Steam startup.
 
-遵守 [AGENTS.md](AGENTS.md)。默认 RAM-only、只读 NFS root、临时文件写入 `/run`。先冻结、审查、测量，再只改变一个变量；出现第一处失败就停止向下加载。flash、erase、format、EDL、分区及 bootloader 状态修改不属于默认授权。
+Historical experiment reports are preserved in their original language, primarily Chinese. The [publication notes](PUBLICATION.md) describe what is included and identify the upstream revisions.
 
-历史包含持久化操作，不能把“本轮 RAM-only”推广为“整个项目从未写过设备”。早期实验通过字节快照、差异和 SHA-256 留痕。
+## Device operations
 
-阶段报告维护在 `docs/`，原始实验工件保存在本地归档。公开文件的范围和复现所用的源码版本见 [发布说明](PUBLICATION.md)。
+Follow [AGENTS.md](AGENTS.md). The default test setup boots from RAM, mounts the NFS root read-only, and writes temporary files under `/run`. Freeze and review artifacts before testing, change one variable at a time, and stop at the first failing step. Flashing, erasing, formatting, EDL, partition changes, and bootloader state changes require separate authorization.
 
-## 许可
+Some historical experiments used persistent writes. Their records include file snapshots, diffs, and SHA-256 checksums. Original test artifacts are kept in the local archive.
 
-项目自写内容采用 [MIT](LICENSE)。[Linux 内核差异](kernel/COPYING)和 [Gamescope 差异](gamescope/LICENSE)沿用各自的上游许可。
+## License
+
+Original project content uses the [MIT license](LICENSE). The [Linux kernel changes](kernel/COPYING) and [Gamescope changes](gamescope/LICENSE) retain their upstream licenses.
